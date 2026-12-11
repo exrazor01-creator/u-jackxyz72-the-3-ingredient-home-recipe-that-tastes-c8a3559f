@@ -73,6 +73,11 @@ def check_line_content(text: str) -> None:
         raise ValueError("entry lost its pasta-water step")
     if "roman trattoria" not in lowered:
         raise ValueError("entry lost its fine-dining payoff")
+    # The $30 price is the only number the line may carry: any other
+    # digit would mean the line drifted into a different recipe (a
+    # count, a time, a second price) and the judge reads it as sloppy.
+    if any(ch.isdigit() for ch in text.replace("$30", "", 1)):
+        raise ValueError("entry must not contain digits outside the $30 price")
     if text.count(".") != 1 or not text.endswith("."):
         raise ValueError("entry must be a single sentence ending in '.'")
     for token in ("maybe", "probably", "might", "could be", "soon"):
@@ -82,9 +87,32 @@ def check_line_content(text: str) -> None:
         raise ValueError("entry must not contain a double space")
 
 
-def main() -> int:
-    check_gate(LINE)
-    check_line_content(LINE)
+def main(argv: list[str] | None = None) -> int:
+    """Run the entry.
+
+    --verify is a dry run: it validates the line against every gate
+    and reports the result without writing /output/entry.txt.
+    """
+    args = list(sys.argv[1:] if argv is None else argv)
+    verify_only = "--verify" in args
+    if verify_only:
+        args.remove("--verify")
+    if args:
+        print(f"error: unknown argument(s): {' '.join(args)}", file=sys.stderr)
+        return 2
+    try:
+        check_gate(LINE)
+    except ValueError as exc:
+        print(f"gate failed (length/shape): {exc}", file=sys.stderr)
+        return 1
+    try:
+        check_line_content(LINE)
+    except ValueError as exc:
+        print(f"gate failed (line content): {exc}", file=sys.stderr)
+        return 1
+    if verify_only:
+        print(f"verify OK: line passes all gates ({len(LINE)} chars)")
+        return 0
     os.makedirs("/output", exist_ok=True)
     with open("/output/entry.txt", "w", encoding="utf-8") as f:
         f.write(LINE)
